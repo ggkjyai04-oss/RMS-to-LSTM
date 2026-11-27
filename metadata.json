@@ -1,0 +1,6 @@
+{
+  "name": "VibroLSTM Lab",
+  "description": "3축 진동 실효값(RMS)을 입력받아 LSTM 셀의 게이트 연산, 시계열 예측 및 설비 상태 진단을 실시간으로 탐색하는 데이 모드 공학 시뮬레이션",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

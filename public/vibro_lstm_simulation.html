@@ -1,0 +1,2576 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VibroLSTM Lab — 3축 진동 RMS 기반 LSTM 시뮬레이션 (단일 HTML)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-muted: #f1f5f9;
+        --surface-soft: #f8fafc;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --text: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #64748b;
+        --blue: #2563eb;
+        --blue-dark: #1d4ed8;
+        --blue-soft: #eff6ff;
+        --teal: #0d9488;
+        --teal-dark: #0f766e;
+        --amber: #d97706;
+        --amber-dark: #b45309;
+        --amber-soft: #fffbeb;
+        --rose: #dc2626;
+        --rose-dark: #b91c1c;
+        --indigo: #4f46e5;
+        --emerald: #059669;
+        --emerald-dark: #047857;
+        --orange-dark: #c2410c;
+        --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        font-family: var(--font-sans);
+        scroll-behavior: smooth;
+        color-scheme: light;
+      }
+
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Top Bar (Strict 3-Zone Contract) */
+      header.topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(6px);
+        border-bottom: 1px solid var(--border);
+      }
+
+      .topbar-inner {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 0 24px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px;
+      }
+
+      .brand {
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .topnav {
+        display: flex;
+        align-items: center;
+        gap: 28px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+
+      .topnav a {
+        color: var(--text-secondary);
+        text-decoration: none;
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 4px 0;
+        border-bottom: 2px solid transparent;
+        transition: color 150ms ease, border-color 150ms ease;
+      }
+
+      .topnav a:hover,
+      .topnav a.active {
+        color: var(--text);
+        border-bottom-color: var(--blue);
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        font-family: inherit;
+        color: #ffffff;
+        background: var(--text);
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex-shrink: 0;
+        transition: background-color 150ms ease, transform 120ms ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--blue-dark);
+      }
+
+      .btn-primary:active {
+        transform: scale(0.98);
+      }
+
+      /* Main Container */
+      main.container {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .page-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .page-header h1 {
+        margin: 0;
+        font-size: clamp(21px, 2.2vw, 26px);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text);
+        text-wrap: balance;
+      }
+
+      .page-header p {
+        margin: 6px 0 0;
+        font-size: 14px;
+        color: var(--text-secondary);
+        max-width: 78ch;
+      }
+
+      .btn-unfreeze {
+        padding: 8px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        color: var(--blue-dark);
+        background: var(--blue-soft);
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .btn-unfreeze:hover {
+        background: #dbeafe;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      /* Split Console Layout */
+      .workspace {
+        display: flex;
+        align-items: flex-start;
+        gap: 24px;
+      }
+
+      aside.control-panel {
+        width: 340px;
+        flex-shrink: 0;
+        position: sticky;
+        top: 84px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .stage {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+
+      .panel {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 20px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        scroll-margin-top: 80px;
+      }
+
+      .divider {
+        border: 0;
+        border-top: 1px solid var(--border);
+        margin: 0;
+      }
+
+      /* Control Panel Elements */
+      .ctrl-group {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .ctrl-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .ctrl-header h2 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .ctrl-meta {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .btn-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+      }
+
+      .btn-ctrl {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 9px 10px;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, color 150ms ease;
+      }
+
+      .btn-run {
+        background: var(--text);
+        color: #ffffff;
+      }
+
+      .btn-run.paused {
+        background: var(--blue);
+      }
+
+      .btn-run:hover {
+        opacity: 0.92;
+      }
+
+      .btn-subtle {
+        background: var(--surface-muted);
+        color: #334155;
+      }
+
+      .btn-subtle:hover {
+        background: #e2e8f0;
+      }
+
+      .btn-shock {
+        width: 100%;
+        padding: 9px 14px;
+        font-size: 12px;
+        font-weight: 600;
+        font-family: inherit;
+        color: #1e293b;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .btn-shock:hover {
+        background: #f8fafc;
+        border-color: var(--border-strong);
+      }
+
+      .btn-shock.active {
+        background: var(--amber-soft);
+        border-color: #fcd34d;
+        color: #78350f;
+      }
+
+      .segmented-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-secondary);
+      }
+
+      .segmented {
+        display: inline-flex;
+        gap: 4px;
+        padding: 3px;
+        background: var(--surface-muted);
+        border-radius: 8px;
+      }
+
+      .segmented.full {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 100%;
+      }
+
+      .seg-btn {
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        font-family: inherit;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-secondary);
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+
+      .seg-btn.active {
+        background: #ffffff;
+        color: var(--text);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      }
+
+      .scenario-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .scenario-btn {
+        width: 100%;
+        text-align: left;
+        padding: 9px 12px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: #ffffff;
+        cursor: pointer;
+        font-family: inherit;
+        transition: background-color 140ms ease, border-color 140ms ease;
+      }
+
+      .scenario-btn:hover {
+        background: #f8fafc;
+        border-color: var(--border);
+      }
+
+      .scenario-btn.active {
+        background: #eff6ff;
+        border-color: #93c5fd;
+      }
+
+      .scenario-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .scenario-name {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .scenario-zone {
+        font-size: 11px;
+        color: var(--text-muted);
+      }
+
+      .scenario-desc {
+        margin: 2px 0 0;
+        font-size: 11px;
+        color: var(--text-muted);
+        line-height: 1.35;
+      }
+
+      /* Sliders */
+      .slider-field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .slider-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+      }
+
+      .slider-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #334155;
+        font-weight: 500;
+      }
+
+      .swatch {
+        display: inline-block;
+        width: 10px;
+        height: 2px;
+      }
+
+      input[type="range"].lab-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: #e2e8f0;
+        outline: none;
+      }
+
+      input[type="range"].lab-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #0f172a;
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+        cursor: pointer;
+        transition: transform 140ms ease, background-color 140ms ease;
+      }
+
+      input[type="range"].lab-slider::-webkit-slider-thumb:hover {
+        transform: scale(1.1);
+        background: var(--blue);
+      }
+
+      input[type="range"].lab-slider::-moz-range-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #0f172a;
+        border: 2px solid #ffffff;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+        cursor: pointer;
+      }
+
+      /* KPI Strip */
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+      }
+
+      .kpi-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .kpi-title {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .kpi-value-row {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+
+      .kpi-value {
+        font-size: 24px;
+        font-weight: 700;
+        color: var(--text);
+        line-height: 1.15;
+      }
+
+      .kpi-unit {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .kpi-sub {
+        font-size: 11px;
+        color: var(--text-muted);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .kpi-status {
+        font-size: 18px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      /* Section Header */
+      .section-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .section-head h2 {
+        margin: 0;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--text);
+      }
+
+      .section-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .toggle-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .ch-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 500;
+        font-family: inherit;
+        border-radius: 6px;
+        border: 1px solid var(--border-strong);
+        background: #f8fafc;
+        color: var(--text);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .ch-btn.off {
+        border-color: var(--border);
+        background: #ffffff;
+        color: #94a3b8;
+      }
+
+      /* Crosshair Readout Ribbon */
+      .readout-ribbon {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 14px;
+        background: var(--surface-soft);
+        border-radius: 8px;
+        font-size: 12px;
+      }
+
+      .readout-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .chart-wrap {
+        width: 100%;
+        overflow: hidden;
+      }
+
+      .chart-wrap svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        cursor: crosshair;
+        user-select: none;
+      }
+
+      /* Raw Waveform Bridge */
+      .raw-bridge {
+        display: grid;
+        grid-template-columns: 7fr 5fr;
+        gap: 20px;
+        align-items: center;
+      }
+
+      .raw-svg {
+        display: block;
+        width: 100%;
+        height: 88px;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+
+      .formula-box {
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 12px;
+        color: var(--text);
+      }
+
+      /* LSTM Cell Diagram */
+      .cell-svg-scroll {
+        width: 100%;
+        overflow-x: auto;
+      }
+
+      .cell-svg-scroll svg {
+        display: block;
+        width: 100%;
+        min-width: 680px;
+        height: auto;
+        user-select: none;
+      }
+
+      .gate-inspector {
+        display: grid;
+        grid-template-columns: 5fr 7fr;
+        gap: 24px;
+        align-items: start;
+      }
+
+      .unit-bars-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 20px;
+      }
+
+      .bar-track {
+        height: 8px;
+        background: var(--surface-muted);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .bar-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 150ms ease;
+      }
+
+      /* Matrix + Diagnosis Row */
+      .matrix-diag-grid {
+        display: grid;
+        grid-template-columns: 7fr 5fr;
+        gap: 24px;
+        align-items: stretch;
+        scroll-margin-top: 80px;
+      }
+
+      table.heatmap {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 4px;
+        font-size: 12px;
+      }
+
+      table.heatmap th {
+        padding: 0 0 6px;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .hm-col-btn {
+        width: 100%;
+        padding: 5px 8px;
+        border: none;
+        border-radius: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        background: var(--surface-muted);
+        color: #334155;
+      }
+
+      .hm-col-btn.active {
+        background: var(--text);
+        color: #ffffff;
+      }
+
+      table.heatmap td.hm-cell {
+        text-align: center;
+        padding: 7px 6px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--text);
+      }
+
+      .diag-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .diag-track {
+        height: 10px;
+        background: var(--surface-muted);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+
+      .spark-svg {
+        display: block;
+        width: 100%;
+        height: 104px;
+        background: var(--surface-soft);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+      }
+
+      /* Sequence Log Table */
+      .table-scroll {
+        overflow-x: auto;
+      }
+
+      table.log-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+      }
+
+      table.log-table th {
+        text-align: right;
+        padding: 10px 10px;
+        border-bottom: 1px solid var(--border);
+        color: var(--text-muted);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      table.log-table th:first-child {
+        text-align: left;
+        padding-left: 4px;
+      }
+
+      table.log-table td {
+        text-align: right;
+        padding: 9px 10px;
+        border-bottom: 1px solid #f1f5f9;
+        white-space: nowrap;
+      }
+
+      table.log-table td:first-child {
+        text-align: left;
+        padding-left: 4px;
+      }
+
+      table.log-table tbody tr {
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      table.log-table tbody tr:hover {
+        background: #f8fafc;
+      }
+
+      table.log-table tbody tr.selected {
+        background: #eff6ff;
+      }
+
+      /* Semantic Colors */
+      .c-blue { color: var(--blue-dark); }
+      .c-teal { color: var(--teal-dark); }
+      .c-amber { color: var(--amber-dark); }
+      .c-rose { color: var(--rose-dark); }
+      .c-indigo { color: var(--indigo); }
+      .c-emerald { color: var(--emerald-dark); }
+      .c-orange { color: var(--orange-dark); }
+      .c-slate { color: var(--text); }
+
+      /* Signal Flow Animation */
+      @keyframes dashFlow {
+        from { stroke-dashoffset: 24; }
+        to { stroke-dashoffset: 0; }
+      }
+
+      .signal-flow-line {
+        stroke-dasharray: 6 6;
+        animation: dashFlow 1.1s linear infinite;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .signal-flow-line { animation: none; }
+      }
+
+      footer {
+        margin-top: 24px;
+        border-top: 1px solid var(--border);
+        background: var(--surface);
+      }
+
+      .footer-inner {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 16px 24px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      @media (max-width: 1180px) {
+        .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .matrix-diag-grid { grid-template-columns: 1fr; }
+        .gate-inspector { grid-template-columns: 1fr; }
+      }
+
+      @media (max-width: 960px) {
+        .workspace { flex-direction: column; }
+        aside.control-panel { width: 100%; position: static; }
+        .raw-bridge { grid-template-columns: 1fr; }
+        .topnav { display: none; }
+      }
+
+      @media (max-width: 560px) {
+        .kpi-grid { grid-template-columns: 1fr; }
+        .unit-bars-grid { grid-template-columns: 1fr; }
+        main.container { padding: 16px; }
+        .topbar-inner { padding: 0 16px; }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Top Bar: Strictly 3 Zones -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a href="#timeseries" class="brand">VibroLSTM Lab</a>
+        <nav class="topnav" aria-label="주요 섹션 이동">
+          <a href="#timeseries" class="active" data-nav="timeseries">실시간 시계열</a>
+          <a href="#cell-architecture" data-nav="cell-architecture">LSTM 셀 구조</a>
+          <a href="#gate-matrix" data-nav="gate-matrix">게이트 행렬</a>
+          <a href="#sequence-log" data-nav="sequence-log">시퀀스 로그</a>
+        </nav>
+        <button type="button" id="btn-export-csv" class="btn-primary">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span>CSV 내보내기</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="container">
+      <div class="page-header">
+        <div>
+          <h1>3축 진동 실효값(RMS) 기반 LSTM 시계열 추론 시뮬레이터</h1>
+          <p>
+            X·Y·Z 축 원시 진동 파형에서 슬라이딩 윈도우 실효값(mm/s)을 산출하고, 실시간 LSTM 셀의 망각·입력·출력 게이트 연산과 다음 스텝 예측 및 설비 결함 진단을 시각적으로 검증합니다.
+          </p>
+        </div>
+        <button type="button" id="btn-unfreeze" class="btn-unfreeze hidden">
+          시점 고정 해제 → 실시간 보기
+        </button>
+      </div>
+
+      <div class="workspace">
+        <!-- Left Control Console -->
+        <aside class="control-panel" aria-label="시뮬레이션 제어 패널">
+          <div class="ctrl-group">
+            <div class="ctrl-header">
+              <h2>시뮬레이션 제어</h2>
+              <span id="status-speed-label" class="ctrl-meta mono">실행 중 · 1×</span>
+            </div>
+
+            <div class="btn-grid-3">
+              <button type="button" id="btn-toggle-run" class="btn-ctrl btn-run">정지</button>
+              <button type="button" id="btn-step" class="btn-ctrl btn-subtle">+1 스텝</button>
+              <button type="button" id="btn-reset" class="btn-ctrl btn-subtle">초기화</button>
+            </div>
+
+            <div class="segmented-row">
+              <span>연산 속도</span>
+              <div class="segmented" id="speed-group">
+                <button type="button" class="seg-btn mono" data-speed="0.5">0.5×</button>
+                <button type="button" class="seg-btn mono active" data-speed="1">1×</button>
+                <button type="button" class="seg-btn mono" data-speed="2">2×</button>
+              </div>
+            </div>
+
+            <button type="button" id="btn-shock" class="btn-shock">
+              순간 충격 외란 주입 (Impulse)
+            </button>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="ctrl-group">
+            <div class="ctrl-header">
+              <h2>운전 시나리오 프리셋</h2>
+            </div>
+            <div id="scenario-list" class="scenario-list"></div>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="ctrl-group">
+            <div class="ctrl-header">
+              <h2>3축 진동 RMS 입력</h2>
+              <span class="ctrl-meta mono">단위: mm/s</span>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-label" for="slider-x">
+                  <span class="swatch" style="background: #2563eb"></span>X-축 (수평 반경)
+                </label>
+                <span id="val-x" class="mono c-blue" style="font-weight: 600">0.95 mm/s</span>
+              </div>
+              <input id="slider-x" class="lab-slider" type="range" min="0.2" max="9.5" step="0.05" value="0.95" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-label" for="slider-y">
+                  <span class="swatch" style="background: #0d9488"></span>Y-축 (수직 반경)
+                </label>
+                <span id="val-y" class="mono c-teal" style="font-weight: 600">0.82 mm/s</span>
+              </div>
+              <input id="slider-y" class="lab-slider" type="range" min="0.2" max="9.5" step="0.05" value="0.82" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-label" for="slider-z">
+                  <span class="swatch" style="background: #d97706"></span>Z-축 (축방향)
+                </label>
+                <span id="val-z" class="mono c-amber" style="font-weight: 600">0.55 mm/s</span>
+              </div>
+              <input id="slider-z" class="lab-slider" type="range" min="0.2" max="9.5" step="0.05" value="0.55" />
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-label" for="slider-noise">센서 노이즈 (σ)</label>
+                <span id="val-noise" class="mono">0.20</span>
+              </div>
+              <input id="slider-noise" class="lab-slider" type="range" min="0" max="1" step="0.05" value="0.20" />
+            </div>
+
+            <div class="segmented-row">
+              <span>RMS 윈도우 (N)</span>
+              <div class="segmented" id="window-group">
+                <button type="button" class="seg-btn mono" data-win="16">16</button>
+                <button type="button" class="seg-btn mono active" data-win="32">32</button>
+                <button type="button" class="seg-btn mono" data-win="64">64</button>
+              </div>
+            </div>
+          </div>
+
+          <hr class="divider" />
+
+          <div class="ctrl-group">
+            <div class="ctrl-header">
+              <h2>LSTM 모델 파라미터</h2>
+            </div>
+
+            <div class="segmented-row">
+              <span>은닉 유닛 수 (H)</span>
+              <div class="segmented" id="hidden-group">
+                <button type="button" class="seg-btn mono active" data-hidden="4">H=4</button>
+                <button type="button" class="seg-btn mono" data-hidden="6">H=6</button>
+                <button type="button" class="seg-btn mono" data-hidden="8">H=8</button>
+              </div>
+            </div>
+
+            <div class="slider-field">
+              <div class="slider-label-row">
+                <label class="slider-label" for="slider-bf">망각 게이트 바이어스 (b_f)</label>
+                <span id="val-bf" class="mono" style="font-weight: 600">+0.40</span>
+              </div>
+              <input id="slider-bf" class="lab-slider" type="range" min="-1.5" max="2.5" step="0.1" value="0.4" />
+              <span id="bf-desc" class="ctrl-meta">균형 기억 유지</span>
+            </div>
+
+            <div class="slider-field">
+              <span class="ctrl-meta" style="color: #475569">가중치 행렬 (W_f, W_i, W_c, W_o)</span>
+              <div class="segmented full" id="weight-group">
+                <button type="button" class="seg-btn active" data-weight="calibrated">사전 학습 가중치</button>
+                <button type="button" class="seg-btn" data-weight="random">무작위 초기화</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Right Interactive Stage -->
+        <div class="stage">
+          <!-- KPI Summary Strip -->
+          <section class="kpi-grid" aria-label="핵심 계측 및 LSTM 추론 요약">
+            <div class="kpi-card">
+              <span class="kpi-title">3축 합성 진동 RMS</span>
+              <div class="kpi-value-row">
+                <span id="kpi-mag" class="kpi-value mono">0.00</span>
+                <span class="kpi-unit mono">mm/s</span>
+              </div>
+              <div id="kpi-axes" class="kpi-sub mono"></div>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">LSTM 다음 스텝 예측 ŷ(t+1)</span>
+              <div class="kpi-value-row">
+                <span id="kpi-pred" class="kpi-value mono c-rose">0.00</span>
+                <span class="kpi-unit mono">mm/s</span>
+              </div>
+              <div id="kpi-mae" class="kpi-sub mono">최근 평균 오차(MAE): 0.000 mm/s</div>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">설비 상태 및 LSTM 진단</span>
+              <div id="kpi-iso" class="kpi-status c-emerald">● 정상 (Zone A)</div>
+              <div id="kpi-diag" class="kpi-sub"></div>
+            </div>
+
+            <div class="kpi-card">
+              <span class="kpi-title">셀 상태 메모리 ‖C_t‖₂</span>
+              <div class="kpi-value-row">
+                <span id="kpi-cnorm" class="kpi-value mono">0.00</span>
+                <span id="kpi-hbadge" class="kpi-unit mono">H=4</span>
+              </div>
+              <div id="kpi-gates" class="kpi-sub mono"></div>
+            </div>
+          </section>
+
+          <!-- 1. RMS Time-Series & Raw Waveform -->
+          <section id="timeseries" class="panel" aria-labelledby="h-ts">
+            <div class="section-head">
+              <div>
+                <h2 id="h-ts">3축 진동 RMS 입력 및 LSTM 예측 시계열</h2>
+                <p id="ts-meta" class="section-sub">
+                  윈도우 표본 N = 32 · 실선: 계측 RMS · 점선: LSTM 1-스텝 예측 · 그래프 클릭 시 해당 시점 고정 탐색
+                </p>
+              </div>
+              <div id="channel-toggles" class="toggle-row"></div>
+            </div>
+
+            <div id="crosshair-ribbon" class="readout-ribbon mono"></div>
+
+            <div class="chart-wrap">
+              <svg id="rms-chart-svg" viewBox="0 0 820 260" role="img" aria-label="3축 진동 RMS 및 LSTM 예측 시계열 차트"></svg>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="raw-bridge">
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; justify-content: space-between; font-size: 12px">
+                  <span id="raw-title" style="font-weight: 600">원시 3축 파형 윈도우</span>
+                  <span id="raw-peak" class="mono ctrl-meta">Peak ±2.0 mm/s</span>
+                </div>
+                <svg id="raw-wave-svg" class="raw-svg" viewBox="0 0 360 88" role="img" aria-label="현재 윈도우의 원시 3축 진동 파형"></svg>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 8px; font-size: 12px">
+                <span style="font-weight: 600">실효값(RMS) 정규화 입력 벡터 x_t</span>
+                <div class="formula-box mono">
+                  <div style="color: #475569">RMS_k = √( (1/N) · Σ a_k[n]² )</div>
+                  <div id="xt-vector" style="margin-top: 4px; font-weight: 600">x_t = [0.000, 0.000, 0.000]ᵀ</div>
+                </div>
+                <span class="ctrl-meta" style="line-height: 1.5">
+                  각 축의 원시 파형 윈도우에서 계산된 실효값(mm/s)은 기준 스케일(8.0 mm/s)로 정규화되어 LSTM 셀의 3차원 입력 벡터로 전달됩니다.
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 2. Interactive LSTM Cell Architecture -->
+          <section id="cell-architecture" class="panel" aria-labelledby="h-cell">
+            <div class="section-head">
+              <div>
+                <h2 id="h-cell">LSTM 셀 내부 연산 및 신호 흐름도</h2>
+                <p id="cell-sub" class="section-sub">
+                  각 게이트 블록을 클릭하면 해당 수식과 은닉 유닛별 실시간 벡터 활성값을 확인할 수 있습니다.
+                </p>
+              </div>
+              <span id="cell-step-meta" class="mono ctrl-meta" style="font-size: 12px; color: #475569">
+                Step t = 20 · x_t ∈ ℝ³ → h_t ∈ ℝ⁴
+              </span>
+            </div>
+
+            <div class="cell-svg-scroll">
+              <svg id="lstm-cell-svg" viewBox="0 0 880 340" role="img" aria-label="실시간 LSTM 셀 게이트 아키텍처 다이어그램"></svg>
+            </div>
+
+            <hr class="divider" />
+
+            <div class="gate-inspector">
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+                  <h3 id="gate-title" style="margin: 0; font-size: 14px; font-weight: 600">망각 게이트 (Forget Gate)</h3>
+                  <span id="gate-range" class="mono ctrl-meta">범위: 0.00 ~ 1.00</span>
+                </div>
+                <div id="gate-eq" class="formula-box mono">f_t = σ( W_f · [h_{t-1}, x_t] + b_f )</div>
+                <p id="gate-desc" style="margin: 0; font-size: 12px; color: #475569; line-height: 1.6"></p>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 10px">
+                <div style="display: flex; justify-content: space-between; font-size: 12px">
+                  <span id="gate-vec-title" style="font-weight: 600">유닛별 실시간 활성 벡터 (f_t)</span>
+                  <span id="gate-vec-mean" class="mono ctrl-meta">평균: 0.0000</span>
+                </div>
+                <div id="gate-unit-bars" class="unit-bars-grid"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Gate Heatmap Matrix & Softmax Diagnosis -->
+          <section id="gate-matrix" class="matrix-diag-grid" aria-labelledby="h-matrix">
+            <div class="panel">
+              <div class="section-head">
+                <div>
+                  <h2 id="h-matrix">은닉 유닛별 게이트 활성 행렬 (Heatmap)</h2>
+                  <p class="section-sub">열 헤더를 클릭하면 위 LSTM 셀 구조도에서 해당 게이트가 강조됩니다.</p>
+                </div>
+                <span class="mono ctrl-meta">σ: 0 → 1 · tanh/C: − ↔ +</span>
+              </div>
+              <div class="table-scroll">
+                <table class="heatmap" id="heatmap-table"></table>
+              </div>
+            </div>
+
+            <div class="panel" style="justify-content: space-between">
+              <div style="display: flex; flex-direction: column; gap: 14px">
+                <div class="section-head">
+                  <h2>LSTM 상태 진단 확률 (Softmax)</h2>
+                  <span id="anomaly-label" class="mono ctrl-meta" style="font-size: 12px; color: #475569">이상 지수 0.0%</span>
+                </div>
+                <div id="diagnosis-bars" class="diag-list"></div>
+              </div>
+
+              <hr class="divider" />
+
+              <div style="display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px">
+                  <span style="font-weight: 600">게이트 평균 활성 추이 (0.0 ~ 1.0)</span>
+                  <div id="gate-mean-legend" class="mono" style="display: flex; gap: 10px; font-size: 11px"></div>
+                </div>
+                <svg id="gate-spark-svg" class="spark-svg" viewBox="0 0 380 104" role="img" aria-label="망각, 입력, 출력 게이트 평균 추이 그래프"></svg>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. Sequence Telemetry Log -->
+          <section id="sequence-log" class="panel" aria-labelledby="h-log">
+            <div class="section-head">
+              <div>
+                <h2 id="h-log">시퀀스 연산 로그</h2>
+                <p class="section-sub">행을 선택하면 해당 타임스텝의 RMS 입력과 LSTM 내부 셀 상태를 고정하여 검토할 수 있습니다.</p>
+              </div>
+              <button type="button" id="btn-log-unfreeze" class="btn-unfreeze hidden">실시간 추적 복귀</button>
+            </div>
+            <div class="table-scroll">
+              <table class="log-table">
+                <thead>
+                  <tr>
+                    <th>스텝</th>
+                    <th>RMS_X</th>
+                    <th>RMS_Y</th>
+                    <th>RMS_Z</th>
+                    <th>합성 RMS</th>
+                    <th>예측 ŷ(t+1)</th>
+                    <th>평균 f_t</th>
+                    <th>평균 i_t</th>
+                    <th>평균 C_t</th>
+                    <th>ISO 판정</th>
+                  </tr>
+                </thead>
+                <tbody id="log-tbody" class="mono"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer>
+      <div class="footer-inner">
+        <span>VibroLSTM Lab · 3축 진동 RMS 및 LSTM 셀 시뮬레이션 (Day Mode · Standalone Single HTML)</span>
+        <span>ISO 10816-3 진동 속도 실효값 기준 참조</span>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        'use strict';
+
+        // ---------- Constants & Metadata ----------
+        const RMS_NORM_SCALE = 8.0;
+        const MAX_HISTORY = 120;
+        const INITIAL_WARMUP = 20;
+
+        const SCENARIOS = [
+          {
+            id: 'normal',
+            name: '정상 운전',
+            shortDesc: '안정적인 기본 조화 진동 (ISO Zone A)',
+            defaultRms: { x: 0.95, y: 0.82, z: 0.55 },
+            isoZoneHint: 'Zone A (< 1.8 mm/s)',
+          },
+          {
+            id: 'unbalance',
+            name: '회전체 불평형',
+            shortDesc: '1X 동기 주파수 반경 방향(X·Y) 진동 우세',
+            defaultRms: { x: 4.1, y: 3.6, z: 1.05 },
+            isoZoneHint: 'Zone B–C (2.8–7.1 mm/s)',
+          },
+          {
+            id: 'misalignment',
+            name: '축 정렬 불량',
+            shortDesc: '2X 고조파 및 축방향(Z) 실효값 급증',
+            defaultRms: { x: 2.8, y: 1.9, z: 4.9 },
+            isoZoneHint: 'Zone C (4.5–7.1 mm/s)',
+          },
+          {
+            id: 'bearing',
+            name: '베어링 결함 진행',
+            shortDesc: '시간 경과에 따른 열화 추세 및 고주파 충격 발생',
+            defaultRms: { x: 4.8, y: 4.4, z: 3.5 },
+            isoZoneHint: 'Zone C–D (> 7.1 mm/s)',
+          },
+          {
+            id: 'manual',
+            name: '수동 입력 제어',
+            shortDesc: '슬라이더로 X·Y·Z 축 실효값을 직접 조작',
+            defaultRms: { x: 1.8, y: 1.4, z: 1.1 },
+            isoZoneHint: '사용자 정의',
+          },
+        ];
+
+        const UNIT_ROLES = [
+          'X축 반경 에너지',
+          'Y축 반경 에너지',
+          'Z축 축방향 성분',
+          '장기 열화 누적기',
+          '반경/축 비대칭성',
+          '과도 충격 감지기',
+          '교차 조화 결합 1',
+          '교차 조화 결합 2',
+        ];
+
+        const GATE_DETAILS = {
+          forget: {
+            title: '망각 게이트 (Forget Gate)',
+            symbol: 'f_t',
+            equation: 'f_t = σ( W_f · [h_{t-1}, x_t] + b_f )',
+            range: '0.00 ~ 1.00',
+            description:
+              '이전 시점의 셀 상태 C_{t-1} 중 얼마만큼을 유지할지 결정합니다. 1에 가까울수록 과거 진동 이력(예: 누적 베어링 열화)을 오래 보존하고, 0에 가까울수록 과거 상태를 빠르게 잊습니다.',
+            colorClass: 'c-blue',
+            barColor: '#2563eb',
+            signed: false,
+          },
+          input: {
+            title: '입력 게이트 (Input Gate)',
+            symbol: 'i_t',
+            equation: 'i_t = σ( W_i · [h_{t-1}, x_t] + b_i )',
+            range: '0.00 ~ 1.00',
+            description:
+              '현재 시점의 3축 RMS 입력에서 생성된 새 정보(C̃_t)를 셀 상태에 얼마나 반영할지 조절합니다. 급격한 진동 상승이나 외란이 들어올 때 열림 정도가 증가합니다.',
+            colorClass: 'c-teal',
+            barColor: '#0d9488',
+            signed: false,
+          },
+          candidate: {
+            title: '후보 셀 상태 (Candidate Cell)',
+            symbol: 'C̃_t',
+            equation: 'C̃_t = tanh( W_c · [h_{t-1}, x_t] + b_c )',
+            range: '-1.00 ~ +1.00',
+            description:
+              '현재 3축 RMS 벡터 x_t와 직전 은닉 상태 h_{t-1}을 비선형 tanh로 투영하여, 셀 메모리에 새롭게 기록할 진동 특징 후보 벡터를 생성합니다.',
+            colorClass: 'c-indigo',
+            barColor: '#4f46e5',
+            signed: true,
+          },
+          cell: {
+            title: '셀 상태 메모리 (Cell State)',
+            symbol: 'C_t',
+            equation: 'C_t = f_t ⊙ C_{t-1} + i_t ⊙ C̃_t',
+            range: '연속 누적 실수',
+            description:
+              'LSTM 상단을 관통하는 장기 기억 경로입니다. 망각 게이트를 통과한 과거 기억과 입력 게이트를 통과한 현재 진동 정보를 선형 합산하여 기울기 소실 없이 장기 열화 추세를 보존합니다.',
+            colorClass: 'c-rose',
+            barColor: '#dc2626',
+            signed: true,
+          },
+          output: {
+            title: '출력 게이트 (Output Gate)',
+            symbol: 'o_t',
+            equation: 'o_t = σ( W_o · [h_{t-1}, x_t] + b_o )',
+            range: '0.00 ~ 1.00',
+            description:
+              '갱신된 장기 메모리 tanh(C_t) 중 현재 시점의 예측 및 상태 진단에 실제로 노출할 성분을 필터링합니다.',
+            colorClass: 'c-amber',
+            barColor: '#d97706',
+            signed: false,
+          },
+          hidden: {
+            title: '은닉 상태 출력 (Hidden State)',
+            symbol: 'h_t',
+            equation: 'h_t = o_t ⊙ tanh( C_t )',
+            range: '-1.00 ~ +1.00',
+            description:
+              '다음 시점의 순환 입력으로 전달되는 동시에, 선형 출력층(W_y)과 Softmax 진단 헤드로 공급되어 다음 스텝 RMS 예측 및 결함 분류를 수행합니다.',
+            colorClass: 'c-slate',
+            barColor: '#1e293b',
+            signed: true,
+          },
+        };
+
+        const CLASS_ITEMS = [
+          { key: 'normal', label: '정상 운전', shortLabel: '정상 운전 패턴', color: '#059669', cls: 'c-emerald' },
+          { key: 'unbalance', label: '회전체 불평형 (X·Y 우세)', shortLabel: '회전체 불평형 감지', color: '#2563eb', cls: 'c-blue' },
+          { key: 'misalignment', label: '축 정렬 불량 (Z축 우세)', shortLabel: '축 정렬 불량 감지', color: '#d97706', cls: 'c-amber' },
+          { key: 'bearing', label: '베어링 결함 (고에너지·열화)', shortLabel: '베어링 결함 추세', color: '#dc2626', cls: 'c-rose' },
+        ];
+
+        // ---------- Math & Signal Helpers ----------
+        function sigmoid(x) {
+          if (x > 20) return 1;
+          if (x < -20) return 0;
+          return 1 / (1 + Math.exp(-x));
+        }
+
+        function softmax(logits) {
+          const maxVal = Math.max.apply(null, logits);
+          const exps = logits.map((v) => Math.exp(v - maxVal));
+          const sum = exps.reduce((a, b) => a + b, 0) || 1;
+          return exps.map((v) => v / sum);
+        }
+
+        function mean(arr) {
+          if (!arr.length) return 0;
+          let s = 0;
+          for (let i = 0; i < arr.length; i++) s += arr[i];
+          return s / arr.length;
+        }
+
+        function l2Norm(arr) {
+          let s = 0;
+          for (let i = 0; i < arr.length; i++) s += arr[i] * arr[i];
+          return Math.sqrt(s);
+        }
+
+        function gaussianNoise(seed) {
+          let sum = 0;
+          for (let k = 0; k < 4; k++) {
+            const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+            sum += x - Math.floor(x);
+          }
+          return (sum - 2) * 0.85;
+        }
+
+        function computeRms(samples) {
+          let sumSq = 0;
+          for (let i = 0; i < samples.length; i++) sumSq += samples[i] * samples[i];
+          return Math.sqrt(sumSq / (samples.length || 1));
+        }
+
+        function classifyIsoSeverity(rmsMag) {
+          if (rmsMag < 2.2) return { key: 'normal', glyph: '●', label: '정상 (Zone A)', cls: 'c-emerald' };
+          if (rmsMag < 4.5) return { key: 'caution', glyph: '▲', label: '주의 (Zone B)', cls: 'c-amber' };
+          if (rmsMag < 7.1) return { key: 'warning', glyph: '▲', label: '경고 (Zone C)', cls: 'c-orange' };
+          return { key: 'critical', glyph: '✖', label: '위험 (Zone D)', cls: 'c-rose' };
+        }
+
+        function seededRand(seed) {
+          let s = seed % 2147483647;
+          if (s <= 0) s += 2147483646;
+          return function () {
+            s = (s * 16807) % 2147483647;
+            return (s - 1) / 2147483646;
+          };
+        }
+
+        function matVecAdd(W, v, b) {
+          const out = new Array(W.length);
+          for (let i = 0; i < W.length; i++) {
+            const row = W[i];
+            let sum = b[i];
+            for (let j = 0; j < row.length; j++) sum += row[j] * v[j];
+            out[i] = sum;
+          }
+          return out;
+        }
+
+        // ---------- Vibration Engine ----------
+        function generateVibrationStep(step, config, shockEnergy) {
+          const N = config.windowSize;
+          const xSamples = new Array(N);
+          const ySamples = new Array(N);
+          const zSamples = new Array(N);
+          const tBase = step * 0.25;
+          const sqrt2 = Math.SQRT2;
+
+          let targetX = config.manualRms.x;
+          let targetY = config.manualRms.y;
+          let targetZ = config.manualRms.z;
+          let h2Weight = 0.15;
+          let h3Weight = 0.08;
+          let bearingImpactProb = 0;
+
+          if (config.scenario === 'normal') {
+            targetX *= 1 + 0.06 * Math.sin(step * 0.18);
+            targetY *= 1 + 0.05 * Math.cos(step * 0.15);
+            targetZ *= 1 + 0.04 * Math.sin(step * 0.22);
+            h2Weight = 0.12;
+            h3Weight = 0.05;
+          } else if (config.scenario === 'unbalance') {
+            targetX *= 1 + 0.1 * Math.sin(step * 0.14);
+            targetY *= 1 + 0.09 * Math.sin(step * 0.14 + 0.6);
+            targetZ *= 1 + 0.04 * Math.cos(step * 0.12);
+            h2Weight = 0.14;
+            h3Weight = 0.06;
+          } else if (config.scenario === 'misalignment') {
+            targetX *= 1 + 0.08 * Math.sin(step * 0.2);
+            targetY *= 1 + 0.07 * Math.cos(step * 0.17);
+            targetZ *= 1 + 0.12 * Math.sin(step * 0.16);
+            h2Weight = 0.65;
+            h3Weight = 0.25;
+          } else if (config.scenario === 'bearing') {
+            const cyclePhase = (step % 70) / 70;
+            const deg = 0.65 + 0.95 * Math.pow(cyclePhase, 1.35);
+            targetX *= deg;
+            targetY *= deg * 0.96;
+            targetZ *= 0.75 + 0.7 * cyclePhase;
+            h2Weight = 0.35;
+            h3Weight = 0.45;
+            bearingImpactProb = 0.14 + 0.18 * cyclePhase;
+          } else {
+            h2Weight = 0.18;
+            h3Weight = 0.08;
+          }
+
+          const harmonicNorm = Math.sqrt(1 + h2Weight * h2Weight + h3Weight * h3Weight);
+          const ampX = (targetX * sqrt2) / harmonicNorm;
+          const ampY = (targetY * sqrt2) / harmonicNorm;
+          const ampZ = (targetZ * sqrt2) / harmonicNorm;
+          const noiseScale = config.noiseLevel * 0.55;
+
+          for (let n = 0; n < N; n++) {
+            const phase = 2 * Math.PI * ((n / N) * 2 + tBase * 1.5);
+            const seed = step * 131 + n * 17;
+            const shockDecay =
+              shockEnergy > 0.01 ? shockEnergy * Math.exp(-n / (N * 0.35)) * Math.sin(phase * 4.2) : 0;
+
+            let bearingSpike = 0;
+            if (bearingImpactProb > 0) {
+              const u = Math.abs(Math.sin(seed * 91.37) * 1000) % 1;
+              if (u < bearingImpactProb) {
+                bearingSpike = (1.6 + u * 5.0) * (n % 2 === 0 ? 1 : -1) * Math.min(1.5, targetX / 3.5);
+              }
+            }
+
+            xSamples[n] =
+              ampX * (Math.sin(phase) + h2Weight * Math.sin(2 * phase + 0.4) + h3Weight * Math.sin(3 * phase + 1.1)) +
+              gaussianNoise(seed + 1) * noiseScale +
+              shockDecay * 1.15 +
+              bearingSpike * 0.9;
+
+            ySamples[n] =
+              ampY * (Math.cos(phase + 0.25) + h2Weight * Math.sin(2 * phase + 1.2) + h3Weight * Math.cos(3 * phase)) +
+              gaussianNoise(seed + 53) * noiseScale +
+              shockDecay * 0.95 +
+              bearingSpike * 0.8;
+
+            zSamples[n] =
+              ampZ * (Math.sin(phase + 1.05) + h2Weight * Math.cos(2 * phase + 0.3) + h3Weight * Math.sin(3 * phase + 0.7)) +
+              gaussianNoise(seed + 109) * noiseScale +
+              shockDecay * 0.75 +
+              bearingSpike * 0.65;
+          }
+
+          const rms = { x: computeRms(xSamples), y: computeRms(ySamples), z: computeRms(zSamples) };
+          const rmsMag = Math.sqrt(rms.x * rms.x + rms.y * rms.y + rms.z * rms.z);
+          return { rawWindow: { x: xSamples, y: ySamples, z: zSamples }, rms, rmsMag };
+        }
+
+        // ---------- LSTM Forward Engine ----------
+        function createLstmWeights(hiddenSize, mode) {
+          const inputSize = 3;
+          const concatSize = hiddenSize + inputSize;
+          const rng = seededRand(mode === 'calibrated' ? 202603 + hiddenSize * 37 : 99173 + hiddenSize * 19);
+          const xavier = Math.sqrt(2 / (concatSize + hiddenSize));
+
+          const initMatrix = (rows, cols, scale) =>
+            Array.from({ length: rows }, () => Array.from({ length: cols }, () => (rng() * 2 - 1) * scale));
+
+          const Wf = initMatrix(hiddenSize, concatSize, mode === 'calibrated' ? 0.22 : xavier);
+          const Wi = initMatrix(hiddenSize, concatSize, mode === 'calibrated' ? 0.24 : xavier);
+          const Wc = initMatrix(hiddenSize, concatSize, mode === 'calibrated' ? 0.25 : xavier);
+          const Wo = initMatrix(hiddenSize, concatSize, mode === 'calibrated' ? 0.22 : xavier);
+
+          const bf = new Array(hiddenSize).fill(mode === 'calibrated' ? 0.35 : 0.0);
+          const bi = new Array(hiddenSize).fill(mode === 'calibrated' ? -0.15 : 0.0);
+          const bc = new Array(hiddenSize).fill(0);
+          const bo = new Array(hiddenSize).fill(mode === 'calibrated' ? 0.25 : 0.0);
+          const Wy = initMatrix(3, hiddenSize, 0.35);
+          const by = [0.08, 0.08, 0.06];
+
+          if (mode === 'calibrated') {
+            const xIdx = hiddenSize;
+            const yIdx = hiddenSize + 1;
+            const zIdx = hiddenSize + 2;
+            for (let u = 0; u < hiddenSize; u++) {
+              Wf[u][u] = 0.45;
+              Wi[u][u] = -0.25;
+              Wo[u][u] = 0.5;
+              if (u === 0) {
+                Wc[u][xIdx] = 1.65; Wc[u][yIdx] = 0.25; Wc[u][zIdx] = 0.05;
+                Wi[u][xIdx] = 1.1; Wf[u][xIdx] = -0.35; Wo[u][xIdx] = 0.85;
+                Wy[0][u] = 1.15; Wy[1][u] = 0.1; Wy[2][u] = 0.02;
+              } else if (u === 1) {
+                Wc[u][xIdx] = 0.25; Wc[u][yIdx] = 1.65; Wc[u][zIdx] = 0.05;
+                Wi[u][yIdx] = 1.1; Wf[u][yIdx] = -0.35; Wo[u][yIdx] = 0.85;
+                Wy[0][u] = 0.1; Wy[1][u] = 1.15; Wy[2][u] = 0.02;
+              } else if (u === 2) {
+                Wc[u][xIdx] = 0.12; Wc[u][yIdx] = 0.08; Wc[u][zIdx] = 1.75;
+                Wi[u][zIdx] = 1.25; Wf[u][zIdx] = -0.3; Wo[u][zIdx] = 0.9;
+                Wy[0][u] = 0.04; Wy[1][u] = 0.04; Wy[2][u] = 1.18;
+              } else if (u === 3) {
+                Wc[u][xIdx] = 0.82; Wc[u][yIdx] = 0.82; Wc[u][zIdx] = 0.78;
+                Wi[u][xIdx] = 0.75; Wi[u][yIdx] = 0.75; Wi[u][zIdx] = 0.75;
+                bf[u] = 0.95;
+                Wo[u][xIdx] = 0.55; Wo[u][yIdx] = 0.55; Wo[u][zIdx] = 0.55;
+                Wy[0][u] = 0.22; Wy[1][u] = 0.22; Wy[2][u] = 0.18;
+              } else if (u === 4) {
+                Wc[u][xIdx] = 1.05; Wc[u][yIdx] = 0.95; Wc[u][zIdx] = -1.45;
+                Wi[u][xIdx] = 0.7; Wi[u][zIdx] = 0.7;
+                Wy[0][u] = 0.14; Wy[1][u] = 0.14; Wy[2][u] = -0.14;
+              } else if (u === 5) {
+                Wc[u][xIdx] = 0.95; Wc[u][yIdx] = 0.9; Wc[u][zIdx] = 0.9;
+                bi[u] = -0.85;
+                Wi[u][xIdx] = 1.4; Wi[u][yIdx] = 1.3; Wi[u][zIdx] = 1.1;
+                bf[u] = -0.25;
+                Wy[0][u] = 0.12; Wy[1][u] = 0.12; Wy[2][u] = 0.1;
+              } else {
+                Wc[u][xIdx] = u % 2 === 0 ? 0.75 : -0.55;
+                Wc[u][yIdx] = u % 2 === 0 ? -0.45 : 0.85;
+                Wc[u][zIdx] = 0.65;
+                Wy[0][u] = 0.08; Wy[1][u] = 0.08; Wy[2][u] = 0.08;
+              }
+            }
+          }
+
+          return { hiddenSize, inputSize, Wf, bf, Wi, bi, Wc, bc, Wo, bo, Wy, by };
+        }
+
+        function runLstmForwardStep(rms, prevHidden, prevCell, weights, config) {
+          const H = weights.hiddenSize;
+          const xNorm = [rms.x / RMS_NORM_SCALE, rms.y / RMS_NORM_SCALE, rms.z / RMS_NORM_SCALE];
+          const zt = new Array(H + 3);
+          for (let i = 0; i < H; i++) zt[i] = prevHidden[i] || 0;
+          zt[H] = xNorm[0];
+          zt[H + 1] = xNorm[1];
+          zt[H + 2] = xNorm[2];
+
+          const bfAdj = weights.bf.map((b) => b + config.forgetBias);
+          const fRaw = matVecAdd(weights.Wf, zt, bfAdj);
+          const iRaw = matVecAdd(weights.Wi, zt, weights.bi);
+          const cRaw = matVecAdd(weights.Wc, zt, weights.bc);
+          const oRaw = matVecAdd(weights.Wo, zt, weights.bo);
+
+          const forgetGate = new Array(H);
+          const inputGate = new Array(H);
+          const candidateCell = new Array(H);
+          const cellState = new Array(H);
+          const outputGate = new Array(H);
+          const hiddenState = new Array(H);
+
+          for (let u = 0; u < H; u++) {
+            const ft = sigmoid(fRaw[u]);
+            const it = sigmoid(iRaw[u]);
+            const cTilde = Math.tanh(cRaw[u]);
+            const ct = ft * (prevCell[u] || 0) + it * cTilde;
+            const ot = sigmoid(oRaw[u]);
+            const ht = ot * Math.tanh(ct);
+            forgetGate[u] = ft;
+            inputGate[u] = it;
+            candidateCell[u] = cTilde;
+            cellState[u] = ct;
+            outputGate[u] = ot;
+            hiddenState[u] = ht;
+          }
+
+          const yNorm = matVecAdd(weights.Wy, hiddenState, weights.by);
+          let predX, predY, predZ;
+          if (config.weightMode === 'calibrated') {
+            const sf = Math.min(0.88, Math.max(0.25, forgetGate[0] * 0.85));
+            const hX = Math.max(0.1, yNorm[0] * RMS_NORM_SCALE * 0.65);
+            const hY = Math.max(0.1, yNorm[1] * RMS_NORM_SCALE * 0.65);
+            const hZ = Math.max(0.1, yNorm[2] * RMS_NORM_SCALE * 0.65);
+            predX = Math.max(0.05, hX * sf + rms.x * (1 - sf * 0.48));
+            predY = Math.max(0.05, hY * sf + rms.y * (1 - sf * 0.48));
+            predZ = Math.max(0.05, hZ * sf + rms.z * (1 - sf * 0.48));
+          } else {
+            predX = Math.max(0.05, Math.abs(yNorm[0]) * RMS_NORM_SCALE * 1.15);
+            predY = Math.max(0.05, Math.abs(yNorm[1]) * RMS_NORM_SCALE * 1.15);
+            predZ = Math.max(0.05, Math.abs(yNorm[2]) * RMS_NORM_SCALE * 1.15);
+          }
+
+          const predictedNextRms = { x: predX, y: predY, z: predZ };
+          const predictedNextMag = Math.sqrt(predX * predX + predY * predY + predZ * predZ);
+
+          const hX = Math.abs(hiddenState[0] || 0);
+          const hY = Math.abs(hiddenState[1] || 0);
+          const hZ = Math.abs(hiddenState[2] || 0);
+          const cMem = Math.abs(cellState[3] !== undefined ? cellState[3] : cellState[0] || 0);
+          const radialAvg = (hX + hY) * 0.5;
+          const totalEnergy = Math.sqrt(hX * hX + hY * hY + hZ * hZ);
+
+          const logits =
+            config.weightMode === 'calibrated'
+              ? [
+                  3.2 - totalEnergy * 4.4 - cMem * 0.7,
+                  -0.8 + radialAvg * 5.2 - hZ * 2.4,
+                  -1.1 + hZ * 5.8 - Math.abs(hX - hY) * 0.8 - radialAvg * 1.0,
+                  -2.2 + totalEnergy * 3.1 + cMem * 1.65 + hX * hY * hZ * 4.5,
+                ]
+              : [
+                  (hiddenState[0] || 0) * 1.5,
+                  (hiddenState[1] || 0) * 1.5,
+                  (hiddenState[2] || 0) * 1.5,
+                  (hiddenState[3] || 0) * 1.5,
+                ];
+
+          const probs = softmax(logits);
+          const diagnosis = {
+            normal: probs[0],
+            unbalance: probs[1],
+            misalignment: probs[2],
+            bearing: probs[3],
+          };
+          const order = ['normal', 'unbalance', 'misalignment', 'bearing'];
+          let bestIdx = 0;
+          for (let i = 1; i < probs.length; i++) if (probs[i] > probs[bestIdx]) bestIdx = i;
+
+          return {
+            inputNorm: xNorm,
+            prevHidden: prevHidden.slice(),
+            prevCell: prevCell.slice(),
+            forgetGate,
+            inputGate,
+            candidateCell,
+            cellState,
+            outputGate,
+            hiddenState,
+            predictedNextRms,
+            predictedNextMag,
+            anomalyScore: Math.min(1, Math.max(0, 1 - diagnosis.normal)),
+            diagnosis,
+            predictedClass: order[bestIdx],
+          };
+        }
+
+        // ---------- Application State ----------
+        const state = {
+          isRunning: true,
+          speed: 1,
+          shockEnergy: 0,
+          selectedGate: 'forget',
+          inspectedStepNumber: null,
+          hoverIdx: null,
+          channels: { x: true, y: true, z: true, mag: true, pred: true, iso: true },
+          vibConfig: {
+            scenario: 'normal',
+            manualRms: { x: 0.95, y: 0.82, z: 0.55 },
+            noiseLevel: 0.2,
+            windowSize: 32,
+          },
+          lstmConfig: {
+            hiddenSize: 4,
+            forgetBias: 0.4,
+            weightMode: 'calibrated',
+          },
+          weights: null,
+          history: [],
+          timerId: null,
+        };
+
+        function initHistory() {
+          state.weights = createLstmWeights(state.lstmConfig.hiddenSize, state.lstmConfig.weightMode);
+          state.history = [];
+          let prevH = new Array(state.lstmConfig.hiddenSize).fill(0);
+          let prevC = new Array(state.lstmConfig.hiddenSize).fill(0);
+          let prevPred = null;
+
+          for (let t = 1; t <= INITIAL_WARMUP; t++) {
+            const vib = generateVibrationStep(t, state.vibConfig, 0);
+            const lstmOut = runLstmForwardStep(vib.rms, prevH, prevC, state.weights, state.lstmConfig);
+            state.history.push({
+              step: t,
+              timestampSec: t * 0.25,
+              rawWindow: vib.rawWindow,
+              rms: vib.rms,
+              rmsMag: vib.rmsMag,
+              shockActive: false,
+              lstm: lstmOut,
+              predictionErrorMag: prevPred !== null ? Math.abs(vib.rmsMag - prevPred) : 0,
+              iso: classifyIsoSeverity(vib.rmsMag),
+            });
+            prevH = lstmOut.hiddenState;
+            prevC = lstmOut.cellState;
+            prevPred = lstmOut.predictedNextMag;
+          }
+        }
+
+        function advanceOneStep() {
+          const last = state.history[state.history.length - 1];
+          const nextNum = last ? last.step + 1 : 1;
+          const vib = generateVibrationStep(nextNum, state.vibConfig, state.shockEnergy);
+          const H = state.lstmConfig.hiddenSize;
+          const prevH = last && last.lstm.hiddenState.length === H ? last.lstm.hiddenState : new Array(H).fill(0);
+          const prevC = last && last.lstm.cellState.length === H ? last.lstm.cellState : new Array(H).fill(0);
+          const lstmOut = runLstmForwardStep(vib.rms, prevH, prevC, state.weights, state.lstmConfig);
+
+          state.history.push({
+            step: nextNum,
+            timestampSec: nextNum * 0.25,
+            rawWindow: vib.rawWindow,
+            rms: vib.rms,
+            rmsMag: vib.rmsMag,
+            shockActive: state.shockEnergy > 0.35,
+            lstm: lstmOut,
+            predictionErrorMag: last ? Math.abs(vib.rmsMag - last.lstm.predictedNextMag) : 0,
+            iso: classifyIsoSeverity(vib.rmsMag),
+          });
+          if (state.history.length > MAX_HISTORY) {
+            state.history.splice(0, state.history.length - MAX_HISTORY);
+          }
+
+          state.shockEnergy = state.shockEnergy > 0.15 ? state.shockEnergy * 0.56 : 0;
+          renderAll();
+        }
+
+        function restartTimer() {
+          if (state.timerId !== null) {
+            clearInterval(state.timerId);
+            state.timerId = null;
+          }
+          if (state.isRunning) {
+            state.timerId = setInterval(advanceOneStep, Math.round(480 / state.speed));
+          }
+        }
+
+        function getActiveStep() {
+          if (state.inspectedStepNumber !== null) {
+            const found = state.history.find((s) => s.step === state.inspectedStepNumber);
+            if (found) return found;
+          }
+          return state.history[state.history.length - 1];
+        }
+
+        // ---------- Rendering ----------
+        function renderControls() {
+          document.getElementById('status-speed-label').textContent =
+            (state.isRunning ? '실행 중' : '일시정지') + ' · ' + state.speed + '×';
+
+          const runBtn = document.getElementById('btn-toggle-run');
+          runBtn.textContent = state.isRunning ? '정지' : '시작';
+          runBtn.classList.toggle('paused', !state.isRunning);
+
+          const shockBtn = document.getElementById('btn-shock');
+          const shockOn = state.shockEnergy > 0.35;
+          shockBtn.classList.toggle('active', shockOn);
+          shockBtn.textContent = shockOn ? '충격 외란 감쇠 중...' : '순간 충격 외란 주입 (Impulse)';
+
+          // Scenario buttons
+          const scList = document.getElementById('scenario-list');
+          if (!scList.dataset.built) {
+            scList.innerHTML = SCENARIOS.map(
+              (sc) => `
+              <button type="button" class="scenario-btn" data-scenario="${sc.id}">
+                <div class="scenario-top">
+                  <span class="scenario-name">${sc.name}</span>
+                  <span class="scenario-zone mono">${sc.isoZoneHint}</span>
+                </div>
+                <p class="scenario-desc">${sc.shortDesc}</p>
+              </button>`
+            ).join('');
+            scList.dataset.built = '1';
+          }
+          scList.querySelectorAll('.scenario-btn').forEach((btn) => {
+            btn.classList.toggle('active', btn.dataset.scenario === state.vibConfig.scenario);
+          });
+
+          // Sliders sync
+          document.getElementById('slider-x').value = state.vibConfig.manualRms.x;
+          document.getElementById('slider-y').value = state.vibConfig.manualRms.y;
+          document.getElementById('slider-z').value = state.vibConfig.manualRms.z;
+          document.getElementById('val-x').textContent = state.vibConfig.manualRms.x.toFixed(2) + ' mm/s';
+          document.getElementById('val-y').textContent = state.vibConfig.manualRms.y.toFixed(2) + ' mm/s';
+          document.getElementById('val-z').textContent = state.vibConfig.manualRms.z.toFixed(2) + ' mm/s';
+          document.getElementById('val-noise').textContent = state.vibConfig.noiseLevel.toFixed(2);
+
+          const bf = state.lstmConfig.forgetBias;
+          document.getElementById('val-bf').textContent = (bf >= 0 ? '+' : '') + bf.toFixed(2);
+          document.getElementById('bf-desc').textContent =
+            bf < -0.3 ? '단기 기억 우세 (빠른 감쇠)' : bf > 0.8 ? '장기 기억 유지 (과거 이력 보존)' : '균형 기억 유지';
+
+          // Freeze badges
+          const frozen = state.inspectedStepNumber !== null;
+          const topUnfreeze = document.getElementById('btn-unfreeze');
+          const logUnfreeze = document.getElementById('btn-log-unfreeze');
+          topUnfreeze.classList.toggle('hidden', !frozen);
+          logUnfreeze.classList.toggle('hidden', !frozen);
+          if (frozen) {
+            topUnfreeze.textContent = `시점 고정 해제 (t=${state.inspectedStepNumber}) → 실시간 보기`;
+            logUnfreeze.textContent = `실시간 추적 복귀 (고정됨: t=${state.inspectedStepNumber})`;
+          }
+        }
+
+        function renderKpis(active) {
+          const recent = state.history.slice(-16);
+          const mae = mean(recent.map((s) => s.predictionErrorMag));
+          const classInfo = CLASS_ITEMS.find((c) => c.key === active.lstm.predictedClass) || CLASS_ITEMS[0];
+
+          document.getElementById('kpi-mag').textContent = active.rmsMag.toFixed(2);
+          document.getElementById('kpi-axes').innerHTML =
+            `<span class="c-blue">X ${active.rms.x.toFixed(2)}</span><span>·</span>` +
+            `<span class="c-teal">Y ${active.rms.y.toFixed(2)}</span><span>·</span>` +
+            `<span class="c-amber">Z ${active.rms.z.toFixed(2)}</span>`;
+
+          document.getElementById('kpi-pred').textContent = active.lstm.predictedNextMag.toFixed(2);
+          document.getElementById('kpi-mae').textContent = `최근 평균 오차(MAE): ${mae.toFixed(3)} mm/s`;
+
+          const isoEl = document.getElementById('kpi-iso');
+          isoEl.className = 'kpi-status ' + active.iso.cls;
+          isoEl.textContent = `${active.iso.glyph} ${active.iso.label}`;
+
+          const conf = (active.lstm.diagnosis[active.lstm.predictedClass] * 100).toFixed(0);
+          document.getElementById('kpi-diag').innerHTML =
+            `<strong style="color:#1e293b">${classInfo.shortLabel}</strong><span>·</span><span class="mono">신뢰도 ${conf}%</span>`;
+
+          document.getElementById('kpi-cnorm').textContent = l2Norm(active.lstm.cellState).toFixed(2);
+          document.getElementById('kpi-hbadge').textContent = `H=${active.lstm.hiddenState.length}`;
+          document.getElementById('kpi-gates').innerHTML =
+            `<span class="c-blue">망각 f̄ ${mean(active.lstm.forgetGate).toFixed(2)}</span><span>·</span>` +
+            `<span class="c-teal">입력 ī ${mean(active.lstm.inputGate).toFixed(2)}</span>`;
+        }
+
+        function renderChannelToggles() {
+          const defs = [
+            { k: 'x', label: 'X축', color: '#2563eb' },
+            { k: 'y', label: 'Y축', color: '#0d9488' },
+            { k: 'z', label: 'Z축', color: '#d97706' },
+            { k: 'mag', label: '합성 RMS', color: '#0f172a' },
+            { k: 'pred', label: 'LSTM 예측', color: '#dc2626' },
+            { k: 'iso', label: 'ISO 기준선', color: '#94a3b8' },
+          ];
+          const el = document.getElementById('channel-toggles');
+          el.innerHTML = defs
+            .map((d) => {
+              const on = state.channels[d.k];
+              return `<button type="button" class="ch-btn ${on ? '' : 'off'}" data-ch="${d.k}">
+                <span class="swatch" style="background:${on ? d.color : '#cbd5e1'}"></span>${d.label}
+              </button>`;
+            })
+            .join('');
+        }
+
+        function renderTimeSeries(active) {
+          document.getElementById('ts-meta').textContent =
+            `윈도우 표본 N = ${state.vibConfig.windowSize} · 실선: 계측 RMS · 점선: LSTM 1-스텝 예측 · 그래프 클릭 시 해당 시점 고정 탐색`;
+
+          const visible = state.history.slice(-48);
+          let maxVal = 8.5;
+          for (const item of visible) {
+            maxVal = Math.max(maxVal, item.rms.x, item.rms.y, item.rms.z, item.rmsMag, item.lstm.predictedNextMag);
+          }
+          maxVal = Math.ceil(maxVal / 2) * 2;
+
+          const W = 820, H = 260;
+          const pad = { top: 20, right: 24, bottom: 32, left: 48 };
+          const innerW = W - pad.left - pad.right;
+          const innerH = H - pad.top - pad.bottom;
+
+          const xPos = (i) => pad.left + (i / Math.max(1, visible.length - 1)) * innerW;
+          const yPos = (v) => pad.top + innerH - (Math.max(0, Math.min(maxVal, v)) / maxVal) * innerH;
+          const pathOf = (fn) =>
+            visible.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xPos(i).toFixed(1)} ${yPos(fn(d)).toFixed(1)}`).join(' ');
+
+          const inspected = state.hoverIdx !== null && visible[state.hoverIdx] ? visible[state.hoverIdx] : active;
+          document.getElementById('crosshair-ribbon').innerHTML = `
+            <div class="readout-group">
+              <strong style="color:#0f172a">t = ${inspected.step} (${inspected.timestampSec.toFixed(2)}s)</strong>
+              <span class="c-blue">X: ${inspected.rms.x.toFixed(3)}</span>
+              <span class="c-teal">Y: ${inspected.rms.y.toFixed(3)}</span>
+              <span class="c-amber">Z: ${inspected.rms.z.toFixed(3)}</span>
+              <strong style="color:#0f172a">합성: ${inspected.rmsMag.toFixed(3)} mm/s</strong>
+            </div>
+            <div class="readout-group" style="color:#475569">
+              <strong class="c-rose">예측 ŷ(t+1): ${inspected.lstm.predictedNextMag.toFixed(3)} mm/s</strong>
+              <span>·</span>
+              <span>오차 |e|: ${inspected.predictionErrorMag.toFixed(3)}</span>
+            </div>`;
+
+          let svg = '';
+          // Grid & Y ticks
+          for (let i = 0; i <= 4; i++) {
+            const val = (maxVal / 4) * i;
+            const y = yPos(val);
+            svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#eef2f6" stroke-width="1"/>`;
+            svg += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" fill="#94a3b8" font-size="10" font-family="var(--font-mono)">${val.toFixed(1)}</text>`;
+          }
+          svg += `<text x="12" y="${pad.top - 6}" fill="#64748b" font-size="10" font-family="var(--font-mono)">mm/s</text>`;
+
+          // ISO lines
+          if (state.channels.iso) {
+            [
+              { val: 2.2, label: 'ISO B (2.2)', color: '#d97706' },
+              { val: 4.5, label: 'ISO C (4.5)', color: '#ea580c' },
+              { val: 7.1, label: 'ISO D (7.1)', color: '#dc2626' },
+            ]
+              .filter((r) => r.val <= maxVal)
+              .forEach((ref) => {
+                const y = yPos(ref.val);
+                svg += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="${ref.color}" stroke-width="1" stroke-dasharray="3 4" opacity="0.55"/>`;
+                svg += `<text x="${W - pad.right - 2}" y="${y - 4}" text-anchor="end" fill="${ref.color}" font-size="9" font-family="var(--font-mono)" opacity="0.85">${ref.label}</text>`;
+              });
+          }
+
+          // Shock bands
+          visible.forEach((d, i) => {
+            if (d.shockActive) {
+              svg += `<rect x="${xPos(i) - 6}" y="${pad.top}" width="12" height="${innerH}" fill="#fef3c7" opacity="0.65"/>`;
+            }
+          });
+
+          if (state.channels.x) svg += `<path d="${pathOf((d) => d.rms.x)}" fill="none" stroke="#2563eb" stroke-width="1.75"/>`;
+          if (state.channels.y) svg += `<path d="${pathOf((d) => d.rms.y)}" fill="none" stroke="#0d9488" stroke-width="1.75"/>`;
+          if (state.channels.z) svg += `<path d="${pathOf((d) => d.rms.z)}" fill="none" stroke="#d97706" stroke-width="1.75"/>`;
+          if (state.channels.mag) svg += `<path d="${pathOf((d) => d.rmsMag)}" fill="none" stroke="#0f172a" stroke-width="2.2"/>`;
+
+          if (state.channels.pred && visible.length > 1) {
+            const predPath = visible
+              .slice(0, -1)
+              .map((d, i) => `${i === 0 ? 'M' : 'L'} ${xPos(i + 1).toFixed(1)} ${yPos(d.lstm.predictedNextMag).toFixed(1)}`)
+              .join(' ');
+            svg += `<path d="${predPath}" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="5 4"/>`;
+          }
+
+          // X axis
+          svg += `<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#cbd5e1" stroke-width="1"/>`;
+          visible.forEach((d, i) => {
+            if (visible.length <= 10 || i % 8 === 0 || i === visible.length - 1) {
+              svg += `<text x="${xPos(i)}" y="${H - 10}" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="var(--font-mono)">t=${d.step}</text>`;
+            }
+          });
+
+          // Active marker
+          const aIdx = visible.findIndex((d) => d.step === active.step);
+          if (aIdx !== -1) {
+            const ax = xPos(aIdx);
+            svg += `<line x1="${ax}" y1="${pad.top}" x2="${ax}" y2="${H - pad.bottom}" stroke="#2563eb" stroke-width="1.25" stroke-dasharray="2 2"/>`;
+            if (state.channels.mag) {
+              svg += `<circle cx="${ax}" cy="${yPos(active.rmsMag)}" r="4" fill="#0f172a" stroke="#ffffff" stroke-width="1.5"/>`;
+            }
+          }
+
+          // Hover crosshair
+          if (state.hoverIdx !== null && visible[state.hoverIdx]) {
+            const hx = xPos(state.hoverIdx);
+            const hd = visible[state.hoverIdx];
+            svg += `<line x1="${hx}" y1="${pad.top}" x2="${hx}" y2="${H - pad.bottom}" stroke="#64748b" stroke-width="1"/>`;
+            if (state.channels.x) svg += `<circle cx="${hx}" cy="${yPos(hd.rms.x)}" r="3.5" fill="#2563eb" stroke="#ffffff" stroke-width="1.2"/>`;
+            if (state.channels.y) svg += `<circle cx="${hx}" cy="${yPos(hd.rms.y)}" r="3.5" fill="#0d9488" stroke="#ffffff" stroke-width="1.2"/>`;
+            if (state.channels.z) svg += `<circle cx="${hx}" cy="${yPos(hd.rms.z)}" r="3.5" fill="#d97706" stroke="#ffffff" stroke-width="1.2"/>`;
+          }
+
+          document.getElementById('rms-chart-svg').innerHTML = svg;
+
+          // Raw waveform preview
+          const rawW = 360, rawH = 88;
+          const rw = active.rawWindow;
+          let peak = 2.0;
+          for (let i = 0; i < rw.x.length; i++) {
+            peak = Math.max(peak, Math.abs(rw.x[i]), Math.abs(rw.y[i]), Math.abs(rw.z[i]));
+          }
+          peak *= 1.15;
+          const rawPath = (arr) =>
+            arr
+              .map((v, i) => `${i === 0 ? 'M' : 'L'} ${((i / Math.max(1, arr.length - 1)) * rawW).toFixed(1)} ${(rawH / 2 - (v / peak) * (rawH * 0.44)).toFixed(1)}`)
+              .join(' ');
+
+          document.getElementById('raw-title').textContent = `원시 3축 가속·속도 파형 윈도우 (Step t=${active.step}, N=${rw.x.length})`;
+          document.getElementById('raw-peak').textContent = `Peak ±${peak.toFixed(1)} mm/s`;
+          document.getElementById('raw-wave-svg').innerHTML =
+            `<line x1="0" y1="${rawH / 2}" x2="${rawW}" y2="${rawH / 2}" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3"/>` +
+            `<path d="${rawPath(rw.x)}" fill="none" stroke="#2563eb" stroke-width="1.5" opacity="0.9"/>` +
+            `<path d="${rawPath(rw.y)}" fill="none" stroke="#0d9488" stroke-width="1.4" opacity="0.85"/>` +
+            `<path d="${rawPath(rw.z)}" fill="none" stroke="#d97706" stroke-width="1.4" opacity="0.85"/>`;
+
+          const xn = active.lstm.inputNorm;
+          document.getElementById('xt-vector').textContent =
+            `x_t = [${xn[0].toFixed(3)}, ${xn[1].toFixed(3)}, ${xn[2].toFixed(3)}]ᵀ`;
+        }
+
+        function renderLstmCell(active) {
+          const lstm = active.lstm;
+          const H = lstm.hiddenState.length;
+          const mF = mean(lstm.forgetGate);
+          const mI = mean(lstm.inputGate);
+          const mCand = mean(lstm.candidateCell);
+          const mC = mean(lstm.cellState);
+          const mO = mean(lstm.outputGate);
+          const mH = mean(lstm.hiddenState);
+          const flowCls = state.isRunning && state.inspectedStepNumber === null ? 'signal-flow-line' : '';
+          const sel = state.selectedGate;
+
+          document.getElementById('cell-step-meta').textContent = `Step t = ${active.step} · x_t ∈ ℝ³ → h_t ∈ ℝ^${H}`;
+
+          document.getElementById('lstm-cell-svg').innerHTML = `
+            <defs>
+              <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b"/>
+              </marker>
+              <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#dc2626"/>
+              </marker>
+              <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+              </marker>
+            </defs>
+
+            <rect x="135" y="22" width="610" height="264" rx="16" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+            <text x="155" y="44" fill="#64748b" font-size="11" font-weight="600">LSTM Cell (Time Step t = ${active.step})</text>
+
+            <line x1="38" y1="78" x2="252" y2="78" stroke="#dc2626" stroke-width="2.5" opacity="0.4"/>
+            <line x1="38" y1="78" x2="252" y2="78" stroke="#dc2626" stroke-width="${(1.5 + mF * 2.2).toFixed(2)}" class="${flowCls}" marker-end="url(#arrow-rose)"/>
+            <line x1="288" y1="78" x2="456" y2="78" stroke="#dc2626" stroke-width="2.5" opacity="0.4"/>
+            <line x1="288" y1="78" x2="456" y2="78" stroke="#dc2626" stroke-width="${(1.5 + mF * 2.2).toFixed(2)}" class="${flowCls}" marker-end="url(#arrow-rose)"/>
+            <line x1="492" y1="78" x2="825" y2="78" stroke="#dc2626" stroke-width="2.5" opacity="0.4"/>
+            <line x1="492" y1="78" x2="825" y2="78" stroke="#dc2626" stroke-width="${(2 + Math.min(2.2, Math.abs(mC) * 1.4)).toFixed(2)}" class="${flowCls}" marker-end="url(#arrow-rose)"/>
+
+            <text x="42" y="66" fill="#b91c1c" font-size="12" font-family="var(--font-mono)" font-weight="600">C_{t-1}</text>
+            <text x="42" y="96" fill="#64748b" font-size="10" font-family="var(--font-mono)">μ=${mean(lstm.prevCell).toFixed(2)}</text>
+
+            <g data-gate="cell" style="cursor:pointer">
+              <rect x="768" y="54" width="96" height="48" rx="8" fill="${sel === 'cell' ? '#fef2f2' : '#ffffff'}" stroke="${sel === 'cell' ? '#dc2626' : '#e2e8f0'}" stroke-width="${sel === 'cell' ? 2 : 1.25}"/>
+              <text x="816" y="73" text-anchor="middle" fill="#b91c1c" font-size="12" font-family="var(--font-mono)" font-weight="600">C_t</text>
+              <text x="816" y="91" text-anchor="middle" fill="#334155" font-size="11" font-family="var(--font-mono)">μ=${mC.toFixed(3)}</text>
+            </g>
+
+            <line x1="38" y1="248" x2="608" y2="248" stroke="#64748b" stroke-width="2"/>
+            <text x="42" y="236" fill="#334155" font-size="12" font-family="var(--font-mono)" font-weight="600">h_{t-1}</text>
+            <text x="42" y="266" fill="#64748b" font-size="10" font-family="var(--font-mono)">μ=${mean(lstm.prevHidden).toFixed(2)}</text>
+
+            <path d="M 192 316 L 192 248" fill="none" stroke="#2563eb" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+            <rect x="108" y="294" width="170" height="38" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.25"/>
+            <text x="193" y="310" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">입력 x_t (3축 RMS)</text>
+            <text x="193" y="325" text-anchor="middle" fill="#1d4ed8" font-size="10" font-family="var(--font-mono)">[${active.rms.x.toFixed(1)}, ${active.rms.y.toFixed(1)}, ${active.rms.z.toFixed(1)}] mm/s</text>
+
+            <line x1="270" y1="248" x2="270" y2="212" stroke="#2563eb" stroke-width="1.75"/>
+            <line x1="388" y1="248" x2="388" y2="212" stroke="#0d9488" stroke-width="1.75"/>
+            <line x1="474" y1="248" x2="474" y2="212" stroke="#4f46e5" stroke-width="1.75"/>
+            <line x1="608" y1="248" x2="608" y2="212" stroke="#d97706" stroke-width="1.75"/>
+
+            <g data-gate="forget" style="cursor:pointer">
+              <rect x="226" y="156" width="88" height="56" rx="8" fill="${sel === 'forget' ? '#eff6ff' : '#ffffff'}" stroke="${sel === 'forget' ? '#2563eb' : '#93c5fd'}" stroke-width="${sel === 'forget' ? 2.2 : 1.4}"/>
+              <text x="270" y="175" text-anchor="middle" fill="#1d4ed8" font-size="11" font-weight="600">망각 σ (f_t)</text>
+              <text x="270" y="193" text-anchor="middle" fill="#0f172a" font-size="12" font-family="var(--font-mono)" font-weight="600">${mF.toFixed(3)}</text>
+              <rect x="238" y="200" width="64" height="4" rx="2" fill="#e2e8f0"/>
+              <rect x="238" y="200" width="${Math.max(2, 64 * mF).toFixed(1)}" height="4" rx="2" fill="#2563eb"/>
+            </g>
+            <line x1="270" y1="156" x2="270" y2="98" stroke="#2563eb" stroke-width="${(1.4 + mF * 2).toFixed(2)}" class="${flowCls}"/>
+            <circle cx="270" cy="78" r="16" fill="#ffffff" stroke="#dc2626" stroke-width="1.75"/>
+            <text x="270" y="83" text-anchor="middle" fill="#b91c1c" font-size="14" font-family="var(--font-mono)" font-weight="700">×</text>
+
+            <g data-gate="input" style="cursor:pointer">
+              <rect x="344" y="156" width="88" height="56" rx="8" fill="${sel === 'input' ? '#f0fdfa' : '#ffffff'}" stroke="${sel === 'input' ? '#0d9488' : '#99f6e4'}" stroke-width="${sel === 'input' ? 2.2 : 1.4}"/>
+              <text x="388" y="175" text-anchor="middle" fill="#0f766e" font-size="11" font-weight="600">입력 σ (i_t)</text>
+              <text x="388" y="193" text-anchor="middle" fill="#0f172a" font-size="12" font-family="var(--font-mono)" font-weight="600">${mI.toFixed(3)}</text>
+              <rect x="356" y="200" width="64" height="4" rx="2" fill="#e2e8f0"/>
+              <rect x="356" y="200" width="${Math.max(2, 64 * mI).toFixed(1)}" height="4" rx="2" fill="#0d9488"/>
+            </g>
+
+            <g data-gate="candidate" style="cursor:pointer">
+              <rect x="444" y="156" width="88" height="56" rx="8" fill="${sel === 'candidate' ? '#eef2ff' : '#ffffff'}" stroke="${sel === 'candidate' ? '#4f46e5' : '#c7d2fe'}" stroke-width="${sel === 'candidate' ? 2.2 : 1.4}"/>
+              <text x="488" y="175" text-anchor="middle" fill="#4338ca" font-size="11" font-weight="600">후보 tanh (C̃_t)</text>
+              <text x="488" y="193" text-anchor="middle" fill="#0f172a" font-size="12" font-family="var(--font-mono)" font-weight="600">${mCand >= 0 ? '+' : ''}${mCand.toFixed(3)}</text>
+              <rect x="456" y="200" width="64" height="4" rx="2" fill="#e2e8f0"/>
+              <rect x="456" y="200" width="${Math.max(2, 64 * ((mCand + 1) / 2)).toFixed(1)}" height="4" rx="2" fill="#4f46e5"/>
+            </g>
+
+            <path d="M 388 156 L 388 126 L 458 126" fill="none" stroke="#0d9488" stroke-width="${(1.4 + mI * 1.8).toFixed(2)}" class="${flowCls}"/>
+            <line x1="474" y1="156" x2="474" y2="140" stroke="#4f46e5" stroke-width="1.75"/>
+            <circle cx="474" cy="126" r="13" fill="#ffffff" stroke="#0d9488" stroke-width="1.6"/>
+            <text x="474" y="130" text-anchor="middle" fill="#0f766e" font-size="12" font-family="var(--font-mono)" font-weight="700">×</text>
+            <line x1="474" y1="113" x2="474" y2="95" stroke="#dc2626" stroke-width="1.8" class="${flowCls}"/>
+
+            <circle cx="474" cy="78" r="16" fill="#ffffff" stroke="#dc2626" stroke-width="1.75"/>
+            <text x="474" y="83" text-anchor="middle" fill="#b91c1c" font-size="14" font-family="var(--font-mono)" font-weight="700">+</text>
+
+            <g data-gate="output" style="cursor:pointer">
+              <rect x="564" y="156" width="88" height="56" rx="8" fill="${sel === 'output' ? '#fffbeb' : '#ffffff'}" stroke="${sel === 'output' ? '#d97706' : '#fde68a'}" stroke-width="${sel === 'output' ? 2.2 : 1.4}"/>
+              <text x="608" y="175" text-anchor="middle" fill="#b45309" font-size="11" font-weight="600">출력 σ (o_t)</text>
+              <text x="608" y="193" text-anchor="middle" fill="#0f172a" font-size="12" font-family="var(--font-mono)" font-weight="600">${mO.toFixed(3)}</text>
+              <rect x="576" y="200" width="64" height="4" rx="2" fill="#e2e8f0"/>
+              <rect x="576" y="200" width="${Math.max(2, 64 * mO).toFixed(1)}" height="4" rx="2" fill="#d97706"/>
+            </g>
+
+            <line x1="686" y1="78" x2="686" y2="114" stroke="#dc2626" stroke-width="1.75"/>
+            <rect x="658" y="114" width="56" height="24" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.4"/>
+            <text x="686" y="130" text-anchor="middle" fill="#334155" font-size="11" font-family="var(--font-mono)">tanh</text>
+            <line x1="686" y1="138" x2="686" y2="170" stroke="#64748b" stroke-width="1.75"/>
+
+            <line x1="652" y1="184" x2="672" y2="184" stroke="#d97706" stroke-width="${(1.5 + mO * 1.6).toFixed(2)}" class="${flowCls}"/>
+            <circle cx="686" cy="184" r="14" fill="#ffffff" stroke="#0f172a" stroke-width="1.75"/>
+            <text x="686" y="189" text-anchor="middle" fill="#0f172a" font-size="14" font-family="var(--font-mono)" font-weight="700">×</text>
+
+            <line x1="700" y1="184" x2="766" y2="184" stroke="#0f172a" stroke-width="2" class="${flowCls}" marker-end="url(#arrow-slate)"/>
+            <path d="M 730 184 L 730 248 L 766 248" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-slate)"/>
+
+            <g data-gate="hidden" style="cursor:pointer">
+              <rect x="768" y="158" width="96" height="52" rx="8" fill="${sel === 'hidden' ? '#f1f5f9' : '#ffffff'}" stroke="${sel === 'hidden' ? '#0f172a' : '#cbd5e1'}" stroke-width="${sel === 'hidden' ? 2.2 : 1.25}"/>
+              <text x="816" y="178" text-anchor="middle" fill="#0f172a" font-size="12" font-family="var(--font-mono)" font-weight="600">h_t</text>
+              <text x="816" y="197" text-anchor="middle" fill="#334155" font-size="11" font-family="var(--font-mono)">μ=${mH.toFixed(3)}</text>
+            </g>
+
+            <rect x="768" y="226" width="96" height="50" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.25"/>
+            <text x="816" y="245" text-anchor="middle" fill="#475569" font-size="10" font-weight="600">예측 ŷ_{t+1}</text>
+            <text x="816" y="264" text-anchor="middle" fill="#b91c1c" font-size="12" font-family="var(--font-mono)" font-weight="600">${lstm.predictedNextMag.toFixed(2)} mm/s</text>
+          `;
+
+          // Gate inspector breakdown
+          const meta = GATE_DETAILS[sel];
+          const vec =
+            sel === 'forget'
+              ? lstm.forgetGate
+              : sel === 'input'
+              ? lstm.inputGate
+              : sel === 'candidate'
+              ? lstm.candidateCell
+              : sel === 'cell'
+              ? lstm.cellState
+              : sel === 'output'
+              ? lstm.outputGate
+              : lstm.hiddenState;
+
+          const titleEl = document.getElementById('gate-title');
+          titleEl.className = meta.colorClass;
+          titleEl.textContent = meta.title;
+          document.getElementById('gate-range').textContent = '범위: ' + meta.range;
+          document.getElementById('gate-eq').textContent = meta.equation;
+          document.getElementById('gate-desc').textContent = meta.description;
+          document.getElementById('gate-vec-title').textContent = `유닛별 실시간 활성 벡터 (${meta.symbol})`;
+          document.getElementById('gate-vec-mean').textContent = `평균: ${mean(vec).toFixed(4)}`;
+
+          const maxAbs = Math.max(1, ...vec.map((v) => Math.abs(v)));
+          document.getElementById('gate-unit-bars').innerHTML = vec
+            .map((v, idx) => {
+              const pct = meta.signed ? Math.min(100, (Math.abs(v) / maxAbs) * 100) : Math.min(100, Math.max(0, v * 100));
+              const fill = meta.signed && v < 0 ? '#94a3b8' : meta.barColor;
+              const numText = meta.signed && v >= 0 ? '+' + v.toFixed(3) : v.toFixed(3);
+              return `
+                <div style="display:flex;flex-direction:column;gap:4px">
+                  <div style="display:flex;justify-content:space-between;font-size:11px">
+                    <span style="color:#475569"><span class="mono" style="color:#94a3b8;margin-right:4px">u${idx}</span>${UNIT_ROLES[idx] || '유닛 ' + (idx + 1)}</span>
+                    <span class="mono" style="font-weight:600">${numText}</span>
+                  </div>
+                  <div class="bar-track"><div class="bar-fill" style="width:${Math.max(2, pct).toFixed(1)}%;background:${fill}"></div></div>
+                </div>`;
+            })
+            .join('');
+        }
+
+        function renderMatrixAndDiagnosis(active) {
+          const lstm = active.lstm;
+          const H = lstm.hiddenState.length;
+          const cols = [
+            { id: 'forget', label: 'f_t', signed: false, vals: lstm.forgetGate },
+            { id: 'input', label: 'i_t', signed: false, vals: lstm.inputGate },
+            { id: 'candidate', label: 'C̃_t', signed: true, vals: lstm.candidateCell },
+            { id: 'cell', label: 'C_t', signed: true, vals: lstm.cellState },
+            { id: 'output', label: 'o_t', signed: false, vals: lstm.outputGate },
+            { id: 'hidden', label: 'h_t', signed: true, vals: lstm.hiddenState },
+          ];
+
+          const cellBg = (v, signed) => {
+            if (!signed) {
+              const c = Math.max(0, Math.min(1, v));
+              return `rgba(37, 99, 235, ${(0.06 + c * 0.32).toFixed(2)})`;
+            }
+            const c = Math.max(-1.5, Math.min(1.5, v)) / 1.5;
+            const a = (0.05 + Math.abs(c) * 0.32).toFixed(2);
+            return c >= 0 ? `rgba(13, 148, 136, ${a})` : `rgba(220, 38, 38, ${a})`;
+          };
+
+          let html = '<thead><tr><th style="text-align:left;padding-right:8px">은닉 유닛</th>';
+          cols.forEach((col) => {
+            html += `<th><button type="button" class="hm-col-btn mono ${state.selectedGate === col.id ? 'active' : ''}" data-gate="${col.id}">${col.label}</button></th>`;
+          });
+          html += '</tr></thead><tbody>';
+
+          for (let u = 0; u < H; u++) {
+            html += `<tr><td style="padding:5px 10px 5px 0;white-space:nowrap"><span class="mono" style="color:#94a3b8;margin-right:6px">h${u}</span><span style="color:#334155;font-weight:500">${UNIT_ROLES[u] || '유닛 ' + (u + 1)}</span></td>`;
+            cols.forEach((col) => {
+              const v = col.vals[u] || 0;
+              html += `<td class="hm-cell mono" style="background:${cellBg(v, col.signed)}">${col.signed && v >= 0 ? '+' : ''}${v.toFixed(2)}</td>`;
+            });
+            html += '</tr>';
+          }
+          html += '</tbody>';
+          document.getElementById('heatmap-table').innerHTML = html;
+
+          // Softmax diagnosis bars
+          document.getElementById('anomaly-label').textContent = `이상 지수 ${(lstm.anomalyScore * 100).toFixed(1)}%`;
+          document.getElementById('diagnosis-bars').innerHTML = CLASS_ITEMS.map((item) => {
+            const pct = lstm.diagnosis[item.key] * 100;
+            const win = lstm.predictedClass === item.key;
+            return `
+              <div style="display:flex;flex-direction:column;gap:4px">
+                <div style="display:flex;justify-content:space-between;font-size:12px">
+                  <span class="${win ? item.cls : ''}" style="${win ? 'font-weight:600' : 'color:#475569'}">${win ? '▸ ' : ''}${item.label}</span>
+                  <span class="mono" style="font-weight:600">${pct.toFixed(1)}%</span>
+                </div>
+                <div class="diag-track"><div class="bar-fill" style="width:${Math.max(1.5, pct).toFixed(1)}%;background:${item.color}"></div></div>
+              </div>`;
+          }).join('');
+
+          // Gate mean sparkline
+          document.getElementById('gate-mean-legend').innerHTML =
+            `<span class="c-blue">f̄:${mean(lstm.forgetGate).toFixed(2)}</span>` +
+            `<span class="c-teal">ī:${mean(lstm.inputGate).toFixed(2)}</span>` +
+            `<span class="c-amber">ō:${mean(lstm.outputGate).toFixed(2)}</span>`;
+
+          const rec = state.history.slice(-36);
+          const sw = 380, sh = 104;
+          const sparkPath = (fn) =>
+            rec
+              .map((d, i) => {
+                const x = 6 + (i / Math.max(1, rec.length - 1)) * (sw - 12);
+                const v = Math.max(0, Math.min(1, fn(d)));
+                const y = sh - 14 - v * (sh - 26);
+                return `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`;
+              })
+              .join(' ');
+
+          document.getElementById('gate-spark-svg').innerHTML =
+            `<line x1="6" y1="12" x2="${sw - 6}" y2="12" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 3"/>` +
+            `<line x1="6" y1="${sh / 2}" x2="${sw - 6}" y2="${sh / 2}" stroke="#e2e8f0" stroke-width="1" stroke-dasharray="2 3"/>` +
+            `<line x1="6" y1="${sh - 14}" x2="${sw - 6}" y2="${sh - 14}" stroke="#cbd5e1" stroke-width="1"/>` +
+            `<path d="${sparkPath((d) => mean(d.lstm.forgetGate))}" fill="none" stroke="#2563eb" stroke-width="1.8"/>` +
+            `<path d="${sparkPath((d) => mean(d.lstm.inputGate))}" fill="none" stroke="#0d9488" stroke-width="1.8"/>` +
+            `<path d="${sparkPath((d) => mean(d.lstm.outputGate))}" fill="none" stroke="#d97706" stroke-width="1.8"/>`;
+        }
+
+        function renderLogTable() {
+          const rows = state.history.slice(-14).reverse();
+          document.getElementById('log-tbody').innerHTML = rows
+            .map((r) => {
+              const sel = state.inspectedStepNumber === r.step ? 'selected' : '';
+              return `<tr class="${sel}" data-step="${r.step}">
+                <td style="font-weight:600;color:#0f172a">t=${r.step}${r.shockActive ? ' <span style="font-family:var(--font-sans);font-size:11px;color:#b45309">충격</span>' : ''}</td>
+                <td class="c-blue">${r.rms.x.toFixed(3)}</td>
+                <td class="c-teal">${r.rms.y.toFixed(3)}</td>
+                <td class="c-amber">${r.rms.z.toFixed(3)}</td>
+                <td style="font-weight:600">${r.rmsMag.toFixed(3)}</td>
+                <td class="c-rose">${r.lstm.predictedNextMag.toFixed(3)}</td>
+                <td>${mean(r.lstm.forgetGate).toFixed(3)}</td>
+                <td>${mean(r.lstm.inputGate).toFixed(3)}</td>
+                <td>${mean(r.lstm.cellState).toFixed(3)}</td>
+                <td class="${r.iso.cls}" style="font-family:var(--font-sans);font-weight:500">${r.iso.glyph} ${r.iso.label}</td>
+              </tr>`;
+            })
+            .join('');
+        }
+
+        function renderAll() {
+          const active = getActiveStep();
+          if (!active) return;
+          renderControls();
+          renderKpis(active);
+          renderChannelToggles();
+          renderTimeSeries(active);
+          renderLstmCell(active);
+          renderMatrixAndDiagnosis(active);
+          renderLogTable();
+        }
+
+        // ---------- Event Wiring ----------
+        function bindEvents() {
+          // Nav highlight
+          document.querySelectorAll('.topnav a').forEach((a) => {
+            a.addEventListener('click', () => {
+              document.querySelectorAll('.topnav a').forEach((el) => el.classList.remove('active'));
+              a.classList.add('active');
+            });
+          });
+
+          // Playback controls
+          document.getElementById('btn-toggle-run').addEventListener('click', () => {
+            state.isRunning = !state.isRunning;
+            restartTimer();
+            renderControls();
+            renderLstmCell(getActiveStep());
+          });
+
+          document.getElementById('btn-step').addEventListener('click', () => {
+            state.isRunning = false;
+            state.inspectedStepNumber = null;
+            restartTimer();
+            advanceOneStep();
+          });
+
+          document.getElementById('btn-reset').addEventListener('click', () => {
+            state.shockEnergy = 0;
+            state.inspectedStepNumber = null;
+            initHistory();
+            renderAll();
+          });
+
+          document.getElementById('speed-group').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-speed]');
+            if (!btn) return;
+            state.speed = parseFloat(btn.dataset.speed);
+            document.querySelectorAll('#speed-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            restartTimer();
+            renderControls();
+          });
+
+          document.getElementById('btn-shock').addEventListener('click', () => {
+            state.shockEnergy = 6.8;
+            if (!state.isRunning) advanceOneStep();
+            else renderControls();
+          });
+
+          // Scenario selection
+          document.getElementById('scenario-list').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-scenario]');
+            if (!btn) return;
+            const id = btn.dataset.scenario;
+            state.vibConfig.scenario = id;
+            if (id !== 'manual') {
+              const sc = SCENARIOS.find((s) => s.id === id);
+              if (sc) state.vibConfig.manualRms = { ...sc.defaultRms };
+            }
+            renderAll();
+          });
+
+          // RMS & Noise Sliders
+          ['x', 'y', 'z'].forEach((axis) => {
+            document.getElementById('slider-' + axis).addEventListener('input', (e) => {
+              state.vibConfig.scenario = 'manual';
+              state.vibConfig.manualRms[axis] = parseFloat(e.target.value);
+              renderControls();
+            });
+          });
+
+          document.getElementById('slider-noise').addEventListener('input', (e) => {
+            state.vibConfig.noiseLevel = parseFloat(e.target.value);
+            renderControls();
+          });
+
+          document.getElementById('window-group').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-win]');
+            if (!btn) return;
+            state.vibConfig.windowSize = parseInt(btn.dataset.win, 10);
+            document.querySelectorAll('#window-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            renderAll();
+          });
+
+          // LSTM Parameters
+          document.getElementById('hidden-group').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-hidden]');
+            if (!btn) return;
+            state.lstmConfig.hiddenSize = parseInt(btn.dataset.hidden, 10);
+            state.inspectedStepNumber = null;
+            document.querySelectorAll('#hidden-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            initHistory();
+            renderAll();
+          });
+
+          document.getElementById('slider-bf').addEventListener('input', (e) => {
+            state.lstmConfig.forgetBias = parseFloat(e.target.value);
+            renderControls();
+          });
+
+          document.getElementById('weight-group').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-weight]');
+            if (!btn) return;
+            state.lstmConfig.weightMode = btn.dataset.weight;
+            state.inspectedStepNumber = null;
+            document.querySelectorAll('#weight-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+            initHistory();
+            renderAll();
+          });
+
+          // Channel visibility toggles
+          document.getElementById('channel-toggles').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-ch]');
+            if (!btn) return;
+            const k = btn.dataset.ch;
+            state.channels[k] = !state.channels[k];
+            renderChannelToggles();
+            renderTimeSeries(getActiveStep());
+          });
+
+          // SVG Chart crosshair & click-to-freeze
+          const chartSvg = document.getElementById('rms-chart-svg');
+          chartSvg.addEventListener('mousemove', (e) => {
+            const visible = state.history.slice(-48);
+            if (!visible.length) return;
+            const rect = chartSvg.getBoundingClientRect();
+            const relX = ((e.clientX - rect.left) / rect.width) * 820;
+            const clamped = Math.max(48, Math.min(796, relX));
+            const ratio = (clamped - 48) / (820 - 72);
+            state.hoverIdx = Math.max(0, Math.min(visible.length - 1, Math.round(ratio * (visible.length - 1))));
+            renderTimeSeries(getActiveStep());
+          });
+          chartSvg.addEventListener('mouseleave', () => {
+            state.hoverIdx = null;
+            renderTimeSeries(getActiveStep());
+          });
+          chartSvg.addEventListener('click', () => {
+            const visible = state.history.slice(-48);
+            if (state.hoverIdx !== null && visible[state.hoverIdx]) {
+              state.inspectedStepNumber = visible[state.hoverIdx].step;
+              renderAll();
+            }
+          });
+
+          // Clickable LSTM gate blocks & heatmap column buttons
+          document.getElementById('lstm-cell-svg').addEventListener('click', (e) => {
+            const g = e.target.closest('[data-gate]');
+            if (!g) return;
+            state.selectedGate = g.dataset.gate;
+            renderLstmCell(getActiveStep());
+            renderMatrixAndDiagnosis(getActiveStep());
+          });
+
+          document.getElementById('heatmap-table').addEventListener('click', (e) => {
+            const btn = e.target.closest('[data-gate]');
+            if (!btn) return;
+            state.selectedGate = btn.dataset.gate;
+            renderLstmCell(getActiveStep());
+            renderMatrixAndDiagnosis(getActiveStep());
+          });
+
+          // Clickable log rows & unfreeze buttons
+          document.getElementById('log-tbody').addEventListener('click', (e) => {
+            const tr = e.target.closest('tr[data-step]');
+            if (!tr) return;
+            state.inspectedStepNumber = parseInt(tr.dataset.step, 10);
+            renderAll();
+          });
+
+          const unfreeze = () => {
+            state.inspectedStepNumber = null;
+            renderAll();
+          };
+          document.getElementById('btn-unfreeze').addEventListener('click', unfreeze);
+          document.getElementById('btn-log-unfreeze').addEventListener('click', unfreeze);
+
+          // CSV Export
+          document.getElementById('btn-export-csv').addEventListener('click', () => {
+            const headers = [
+              'step', 'time_sec', 'rms_x_mms', 'rms_y_mms', 'rms_z_mms', 'rms_mag_mms',
+              'pred_next_mag_mms', 'pred_error_mms', 'mean_forget_gate', 'mean_input_gate',
+              'mean_output_gate', 'mean_cell_state', 'anomaly_score', 'predicted_class', 'iso_severity',
+            ];
+            const lines = [
+              headers.join(','),
+              ...state.history.map((s) =>
+                [
+                  s.step,
+                  s.timestampSec.toFixed(2),
+                  s.rms.x.toFixed(4),
+                  s.rms.y.toFixed(4),
+                  s.rms.z.toFixed(4),
+                  s.rmsMag.toFixed(4),
+                  s.lstm.predictedNextMag.toFixed(4),
+                  s.predictionErrorMag.toFixed(4),
+                  mean(s.lstm.forgetGate).toFixed(4),
+                  mean(s.lstm.inputGate).toFixed(4),
+                  mean(s.lstm.outputGate).toFixed(4),
+                  mean(s.lstm.cellState).toFixed(4),
+                  s.lstm.anomalyScore.toFixed(4),
+                  s.lstm.predictedClass,
+                  s.iso.key,
+                ].join(',')
+              ),
+            ];
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `vibro_lstm_simulation_step_${state.history[state.history.length - 1]?.step || 0}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+          });
+        }
+
+        // ---------- Bootstrap ----------
+        initHistory();
+        bindEvents();
+        renderAll();
+        restartTimer();
+      })();
+    </script>
+  </body>
+</html>
